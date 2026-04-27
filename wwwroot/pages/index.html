@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Путешествия</title>
+</head>
+<body>
+    <h1>Добро пожаловать в мир путешествий 🌍</h1>
+    <p>Открывай новые страны и впечатления!</p>
+
+    <nav>
+        <a href="about.html">О нас</a> |
+        <a href="contacts.html">Контакты</a> |
+        <a href="/student">Студенты</a>
+    </nav>
+
+    <section>
+        <h2>Проверка студентов</h2>
+        <ul>
+            <li><a href="/student">Все студенты</a></li>
+            <li><a href="/student/1">Студент с id 1</a></li>
+            <li><a href="/student?Name=Anna&Group=PD-31">Фильтр: Anna, PD-31</a></li>
+        </ul>
+    </section>
+
+    <div class="container">
+        <h2>Форма входа</h2>
+        <form id="loginForm" action="/" method="post">
+            <input type="text" name="login" placeholder="Login" />
+            <input type="password" name="pwd" placeholder="Password" />
+            <input type="submit" value="Send" />
+        </form>
+        <p id="formResult"></p>
+    </div>
+
+    <script>
+        const form = document.getElementById("loginForm");
+        const result = document.getElementById("formResult");
+
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+
+            const user = {
+                login: form.elements.login.value,
+                pwd: form.elements.pwd.value
+            };
+
+            const response = await fetch("/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(user)
+            });
+
+            result.textContent = await response.text();
+        });
+    </script>
+</body>
+</html>

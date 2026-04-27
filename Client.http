@@ -1,0 +1,24 @@
+@port = 8080
+@host = http://localhost:{{port}}
+
+GET {{host}}/
+###
+
+GET {{host}}/student
+###
+
+GET {{host}}/student/1
+###
+
+GET {{host}}/student?Name=Anna&Group=PD-31
+###
+
+POST {{host}}/
+Content-Type: application/json
+
+{
+    "login": "alex",
+    "pwd":"123"
+}
+###
+DELETE {{host}}/
