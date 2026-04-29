@@ -24,36 +24,71 @@
     </section>
 
     <div class="container">
-        <h2>Форма входа</h2>
-        <form id="loginForm" action="/" method="post">
-            <input type="text" name="login" placeholder="Login" />
-            <input type="password" name="pwd" placeholder="Password" />
-            <input type="submit" value="Send" />
+        <h2>Реєстрація користувача</h2>
+        <form id="registrationForm" action="/" method="post">
+            <p>
+                <input type="text" name="login" placeholder="Login" />
+            </p>
+            <p>
+                <input type="password" name="password" placeholder="Password" />
+            </p>
+            <p>
+                <input type="password" name="repeatPassword" placeholder="Repeat Password" />
+            </p>
+            <p>
+                <label>
+                    <input type="radio" name="gender" value="ж" />
+                    Ж
+                </label>
+                <label>
+                    <input type="radio" name="gender" value="ч" />
+                    Ч
+                </label>
+            </p>
+            <p>
+                <label>
+                    <input type="checkbox" name="agree" value="true" />
+                    Згоден
+                </label>
+            </p>
+            <input type="submit" value="Зареєструватися" />
         </form>
-        <p id="formResult"></p>
+        <div id="formResult"></div>
     </div>
 
     <script>
-        const form = document.getElementById("loginForm");
+        const form = document.getElementById("registrationForm");
         const result = document.getElementById("formResult");
 
         form.addEventListener("submit", async function (event) {
             event.preventDefault();
 
-            const user = {
-                login: form.elements.login.value,
-                pwd: form.elements.pwd.value
-            };
+            const formData = new URLSearchParams(new FormData(form));
 
             const response = await fetch("/", {
                 method: "POST",
                 headers: {
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/x-www-form-urlencoded"
                 },
-                body: JSON.stringify(user)
+                body: formData.toString()
             });
 
-            result.textContent = await response.text();
+            const data = await response.json();
+            result.innerHTML = "";
+
+            if (data.errors) {
+                const list = document.createElement("ul");
+
+                data.errors.forEach(function (error) {
+                    const item = document.createElement("li");
+                    item.textContent = error;
+                    list.appendChild(item);
+                });
+
+                result.appendChild(list);
+            } else {
+                result.textContent = data.message;
+            }
         });
     </script>
 </body>

@@ -14,11 +14,14 @@ GET {{host}}/student?Name=Anna&Group=PD-31
 ###
 
 POST {{host}}/
-Content-Type: application/json
+Content-Type: application/x-www-form-urlencoded
 
-{
-    "login": "alex",
-    "pwd":"123"
-}
+login=helen123&password=12345&repeatPassword=12345&gender=ж&agree=true
+###
+
+POST {{host}}/
+Content-Type: application/x-www-form-urlencoded
+
+login=ann&password=12345&repeatPassword=54321&gender=ч
 ###
 DELETE {{host}}/

@@ -4,7 +4,9 @@ using System.Net;
 using System.Threading.Tasks;
 using System.IO;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Web;
 internal class Server
 {
 readonly string _HOST = "http://localhost:8080/";
@@ -115,7 +117,7 @@ public async Task RunServer()
         else if (request.HttpMethod == "POST")
         {
             string body = "";
-            User? user = null;
+            RegistrationUser? user = null;
             bool isJson = request.ContentType != null && request.ContentType.Contains("application/json");
             using (var reader = new StreamReader(request.InputStream, request.ContentEncoding))
             {
@@ -124,14 +126,22 @@ public async Task RunServer()
                 {
                     if (isJson)
                     {
-                        user = JsonSerializer.Deserialize<User>(body, new JsonSerializerOptions
+                        user = JsonSerializer.Deserialize<RegistrationUser>(body, new JsonSerializerOptions
                         {
                             PropertyNameCaseInsensitive = true
                         });
                     }
                     else
                     {
-                        user = ParseFormUser(body);
+                        var formData = HttpUtility.ParseQueryString(body);
+                        user = new RegistrationUser
+                        {
+                            Login = formData["login"],
+                            Password = formData["password"],
+                            RepeatPassword = formData["repeatPassword"],
+                            Gender = formData["gender"],
+                            Agree = IsChecked(formData["agree"])
+                        };
                     }
 
                     Console.WriteLine(user);
@@ -142,22 +152,21 @@ public async Task RunServer()
                 }
             }
 
-            string login = WebUtility.HtmlEncode(user?.Login ?? "");
-            if (isJson)
+            List<string> errors = ValidateRegistration(user);
+            if (errors.Count == 0)
             {
-                string responseText = $"JSON received. Login: {login}";
-                byte[] bytes = Encoding.UTF8.GetBytes(responseText);
-                resp.ContentLength64 = bytes.Length;
-                resp.ContentType = "text/plain; charset=UTF-8";
-                resp.StatusCode = 200;
-                using(Stream output = resp.OutputStream)
+                await WriteJson(resp, new
                 {
-                    await output.WriteAsync(bytes, 0, bytes.Length);
-                }
+                    login = user!.Login,
+                    message = "Користувач успішно зареєстрований"
+                });
             }
             else
             {
-                await WriteHtml(resp, $"<h1>Form received</h1><p>Login: {login}</p><p><a href=\"/\">Back to home</a></p>");
+                await WriteJson(resp, new
+                {
+                    errors
+                }, 400);
             }
         }
         else
@@ -229,30 +238,6 @@ private async Task HandleStudentRequest(HttpListenerRequest request, HttpListene
     await WriteHtml(resp, "<h1>Students</h1>" + RenderStudentList(students));
 }
 
-private User ParseFormUser(string body)
-{
-    User user = new User();
-    string[] pairs = body.Split('&', StringSplitOptions.RemoveEmptyEntries);
-
-    foreach (string pair in pairs)
-    {
-        string[] parts = pair.Split('=', 2);
-        string key = WebUtility.UrlDecode(parts[0]);
-        string value = parts.Length > 1 ? WebUtility.UrlDecode(parts[1]) : "";
-
-        if (key == "login")
-        {
-            user.Login = value;
-        }
-        else if (key == "pwd")
-        {
-            user.Pwd = value;
-        }
-    }
-
-    return user;
-}
-
 private string RenderStudentList(IEnumerable<Student> students)
 {
     StringBuilder html = new StringBuilder();
@@ -272,6 +257,67 @@ private string RenderStudentList(IEnumerable<Student> students)
 private string RenderStudent(Student student)
 {
     return $"{student.Id}. {WebUtility.HtmlEncode(student.Name)} {WebUtility.HtmlEncode(student.Surname)}, group: {WebUtility.HtmlEncode(student.Group)}";
+}
+
+private bool IsChecked(string? value)
+{
+    return value == "true" || value == "on" || value == "1";
+}
+
+private List<string> ValidateRegistration(RegistrationUser? user)
+{
+    List<string> errors = new List<string>();
+
+    if (user == null)
+    {
+        errors.Add("Дані форми не отримано.");
+        return errors;
+    }
+
+    if (string.IsNullOrWhiteSpace(user.Login) || user.Login.Length <= 5)
+    {
+        errors.Add("Логін має бути більше 5-ти символів.");
+    }
+
+    if (string.IsNullOrWhiteSpace(user.Password))
+    {
+        errors.Add("Пароль не може бути порожнім.");
+    }
+
+    if (user.Password != user.RepeatPassword)
+    {
+        errors.Add("Паролі не сходяться.");
+    }
+
+    if (string.IsNullOrWhiteSpace(user.Gender))
+    {
+        errors.Add("Оберіть стать.");
+    }
+
+    if (!user.Agree)
+    {
+        errors.Add("Потрібна згода на реєстрацію.");
+    }
+
+    return errors;
+}
+
+private async Task WriteJson(HttpListenerResponse resp, object data, int statusCode = 200)
+{
+    string json = JsonSerializer.Serialize(data, new JsonSerializerOptions
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        WriteIndented = true
+    });
+    byte[] bytes = Encoding.UTF8.GetBytes(json);
+    resp.ContentLength64 = bytes.Length;
+    resp.ContentType = "application/json; charset=UTF-8";
+    resp.StatusCode = statusCode;
+
+    using(Stream output = resp.OutputStream)
+    {
+        await output.WriteAsync(bytes, 0, bytes.Length);
+    }
 }
 
 private async Task WriteHtml(HttpListenerResponse resp, string body, int statusCode = 200)
@@ -297,6 +343,20 @@ class User
     public override string ToString()
     {
         return $"Login: {Login}, Pwd: {Pwd}";
+    }
+}
+
+class RegistrationUser
+{
+    public string? Login { get; set; } = null;
+    public string? Password { get; set; } = null;
+    public string? RepeatPassword { get; set; } = null;
+    public string? Gender { get; set; } = null;
+    public bool Agree { get; set; }
+
+    public override string ToString()
+    {
+        return $"Login: {Login}, Password: {Password}, RepeatPassword: {RepeatPassword}, Gender: {Gender}, Agree: {Agree}";
     }
 }
 
