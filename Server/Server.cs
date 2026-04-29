@@ -82,7 +82,7 @@ public async Task RunServer()
                 Console.WriteLine("File exists: " + File.Exists(filePath));
                 if (File.Exists(filePath))
                 {
-                    string html = await File.ReadAllTextAsync(filePath);
+                    string html = await RenderPage(filePath);
                     byte[] bytes = Encoding.UTF8.GetBytes(html);
                     resp.ContentLength64 = bytes.Length;
                     resp.ContentType = GetContentType(Path.GetExtension(filePath));
@@ -97,7 +97,7 @@ public async Task RunServer()
                     string notFoundPath = Path.Combine(_WWWROOT, "pages", "notfound.html");
                     if (File.Exists(notFoundPath))
                     {
-                        string html = await File.ReadAllTextAsync(notFoundPath);
+                        string html = await RenderPage(notFoundPath);
                         byte[] bytes = Encoding.UTF8.GetBytes(html);
                         resp.ContentLength64 = bytes.Length;
                         resp.ContentType = "text/html; charset=UTF-8";
@@ -259,6 +259,68 @@ private string RenderStudent(Student student)
     return $"{student.Id}. {WebUtility.HtmlEncode(student.Name)} {WebUtility.HtmlEncode(student.Surname)}, group: {WebUtility.HtmlEncode(student.Group)}";
 }
 
+private async Task<string> RenderPage(string filePath)
+{
+    string pageHtml = await File.ReadAllTextAsync(filePath);
+    string title = GetTagContent(pageHtml, "title");
+    string content = GetTagContent(pageHtml, "body");
+
+    if (string.IsNullOrWhiteSpace(title))
+    {
+        title = "Travel Site";
+    }
+
+    if (string.IsNullOrWhiteSpace(content))
+    {
+        content = pageHtml;
+    }
+
+    return await RenderLayout(title, content);
+}
+
+private async Task<string> RenderLayout(string title, string content)
+{
+    string layoutPath = Path.Combine(_WWWROOT, "layout.html");
+
+    if (!File.Exists(layoutPath))
+    {
+        return "<!DOCTYPE html><html lang=\"uk\"><head><meta charset=\"UTF-8\"><title>" + WebUtility.HtmlEncode(title) + "</title></head><body>" + content + "</body></html>";
+    }
+
+    string layout = await File.ReadAllTextAsync(layoutPath);
+    return layout
+        .Replace("{{title}}", WebUtility.HtmlEncode(title))
+        .Replace("{{content}}", content);
+}
+
+private string GetTagContent(string html, string tagName)
+{
+    string openTag = "<" + tagName;
+    string closeTag = "</" + tagName + ">";
+    int openTagStart = html.IndexOf(openTag, StringComparison.OrdinalIgnoreCase);
+
+    if (openTagStart == -1)
+    {
+        return "";
+    }
+
+    int contentStart = html.IndexOf(">", openTagStart, StringComparison.OrdinalIgnoreCase);
+
+    if (contentStart == -1)
+    {
+        return "";
+    }
+
+    int contentEnd = html.IndexOf(closeTag, contentStart, StringComparison.OrdinalIgnoreCase);
+
+    if (contentEnd == -1)
+    {
+        return "";
+    }
+
+    return html.Substring(contentStart + 1, contentEnd - contentStart - 1).Trim();
+}
+
 private bool IsChecked(string? value)
 {
     return value == "true" || value == "on" || value == "1";
@@ -322,7 +384,7 @@ private async Task WriteJson(HttpListenerResponse resp, object data, int statusC
 
 private async Task WriteHtml(HttpListenerResponse resp, string body, int statusCode = 200)
 {
-    string html = "<!DOCTYPE html><html lang=\"uk\"><head><meta charset=\"UTF-8\"><title>Students</title></head><body>" + body + "</body></html>";
+    string html = await RenderLayout("Students", body);
     byte[] bytes = Encoding.UTF8.GetBytes(html);
     resp.ContentLength64 = bytes.Length;
     resp.ContentType = "text/html; charset=UTF-8";

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>{{title}}</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            color: #222;
+            background: #f7f7f7;
+        }
+
+        header,
+        footer {
+            background: #222;
+            color: white;
+            padding: 16px 32px;
+        }
+
+        header a {
+            color: white;
+            margin-right: 16px;
+        }
+
+        main {
+            max-width: 900px;
+            min-height: 70vh;
+            margin: 0 auto;
+            padding: 32px;
+            background: white;
+        }
+
+        input {
+            padding: 8px;
+            margin: 4px 0;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <strong>Travel Site</strong>
+        <nav>
+            <a href="/">Головна</a>
+            <a href="/about.html">Про нас</a>
+            <a href="/contacts.html">Контакти</a>
+            <a href="/student">Студенти</a>
+        </nav>
+    </header>
+
+    <main>
+        {{content}}
+    </main>
+
+    <footer>
+        <p>2026 Travel Site. Всі права захищені.</p>
+    </footer>
+</body>
+</html>
