@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Web;
+using System.Net.Mail;
 internal class Server
 {
 readonly string _HOST = "http://localhost:8080/";
@@ -146,6 +147,7 @@ public async Task RunServer()
                         user = new RegistrationUser
                         {
                             Login = formData["login"],
+                            Email = formData["email"],
                             Password = formData["password"],
                             RepeatPassword = formData["repeatPassword"],
                             Gender = formData["gender"],
@@ -164,10 +166,14 @@ public async Task RunServer()
             List<string> errors = ValidateRegistration(user);
             if (errors.Count == 0)
             {
+                EmailSendResult emailResult = await SendRegistrationEmail(user!);
                 await WriteJson(resp, new
                 {
                     login = user!.Login,
-                    message = "Користувач успішно зареєстрований"
+                    email = user.Email,
+                    message = "Користувач успішно зареєстрований",
+                    emailMessage = emailResult.Message,
+                    emailSent = emailResult.IsSent
                 });
             }
             else
@@ -222,7 +228,14 @@ private string GetPageName(string param)
         return "index.html";
     }
 
-return param.TrimStart('/');
+    string page = param.Trim('/');
+
+    if (Path.HasExtension(page))
+    {
+        return page;
+    }
+
+    return page + ".html";
 }
 
 private async Task HandleStudentRequest(HttpListenerRequest request, HttpListenerResponse resp, string param)
@@ -500,6 +513,15 @@ private List<string> ValidateRegistration(RegistrationUser? user)
         errors.Add("Логін має бути більше 5-ти символів.");
     }
 
+    if (string.IsNullOrWhiteSpace(user.Email))
+    {
+        errors.Add("Email не може бути порожнім.");
+    }
+    else if (!IsValidEmail(user.Email))
+    {
+        errors.Add("Email має неправильний формат.");
+    }
+
     if (string.IsNullOrWhiteSpace(user.Password))
     {
         errors.Add("Пароль не може бути порожнім.");
@@ -521,6 +543,88 @@ private List<string> ValidateRegistration(RegistrationUser? user)
     }
 
     return errors;
+}
+
+private bool IsValidEmail(string email)
+{
+    try
+    {
+        MailAddress address = new MailAddress(email);
+        return address.Address == email;
+    }
+    catch
+    {
+        return false;
+    }
+}
+
+private async Task<EmailSendResult> SendRegistrationEmail(RegistrationUser user)
+{
+    string subject = "Реєстрація виконана успішно";
+    string body = $"Вітаємо, {user.Login}!\n\nРеєстрація виконана успішно.";
+    string? smtpHost = Environment.GetEnvironmentVariable("SMTP_HOST");
+    string? smtpFrom = Environment.GetEnvironmentVariable("SMTP_FROM");
+
+    if (string.IsNullOrWhiteSpace(smtpHost) || string.IsNullOrWhiteSpace(smtpFrom))
+    {
+        return await SaveRegistrationEmailToFile(user, subject, body);
+    }
+
+    int smtpPort = 587;
+    string? smtpPortText = Environment.GetEnvironmentVariable("SMTP_PORT");
+
+    if (!string.IsNullOrWhiteSpace(smtpPortText) && int.TryParse(smtpPortText, out int parsedPort))
+    {
+        smtpPort = parsedPort;
+    }
+
+    string? smtpUser = Environment.GetEnvironmentVariable("SMTP_USER");
+    string? smtpPassword = Environment.GetEnvironmentVariable("SMTP_PASSWORD");
+    bool enableSsl = Environment.GetEnvironmentVariable("SMTP_ENABLE_SSL") != "false";
+
+    try
+    {
+        using SmtpClient client = new SmtpClient(smtpHost, smtpPort)
+        {
+            EnableSsl = enableSsl
+        };
+
+        if (!string.IsNullOrWhiteSpace(smtpUser) && !string.IsNullOrWhiteSpace(smtpPassword))
+        {
+            client.Credentials = new NetworkCredential(smtpUser, smtpPassword);
+        }
+
+        using MailMessage message = new MailMessage();
+        message.From = new MailAddress(smtpFrom);
+        message.To.Add(user.Email!);
+        message.Subject = subject;
+        message.Body = body;
+
+        await client.SendMailAsync(message);
+        return new EmailSendResult(true, "Лист про успішну реєстрацію відправлено на email.");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine("Email error: " + ex.Message);
+        return new EmailSendResult(false, "Не вдалося відправити лист: " + ex.Message);
+    }
+}
+
+private async Task<EmailSendResult> SaveRegistrationEmailToFile(RegistrationUser user, string subject, string body)
+{
+    string filePath = Path.GetFullPath(Path.Combine(_WWWROOT, "..", "sent-emails.txt"));
+    StringBuilder email = new StringBuilder();
+    email.AppendLine("-----");
+    email.AppendLine("Date: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+    email.AppendLine("To: " + user.Email);
+    email.AppendLine("Subject: " + subject);
+    email.AppendLine();
+    email.AppendLine(body);
+    email.AppendLine();
+
+    await File.AppendAllTextAsync(filePath, email.ToString(), Encoding.UTF8);
+    Console.WriteLine("SMTP не налаштовано. Лист збережено у sent-emails.txt.");
+    return new EmailSendResult(false, "SMTP не налаштовано, тому лист збережено у sent-emails.txt.");
 }
 
 private async Task WriteJson(HttpListenerResponse resp, object data, int statusCode = 200)
@@ -570,6 +674,7 @@ class User
 class RegistrationUser
 {
     public string? Login { get; set; } = null;
+    public string? Email { get; set; } = null;
     public string? Password { get; set; } = null;
     public string? RepeatPassword { get; set; } = null;
     public string? Gender { get; set; } = null;
@@ -577,8 +682,20 @@ class RegistrationUser
 
     public override string ToString()
     {
-        return $"Login: {Login}, Password: {Password}, RepeatPassword: {RepeatPassword}, Gender: {Gender}, Agree: {Agree}";
+        return $"Login: {Login}, Email: {Email}, Password: {Password}, RepeatPassword: {RepeatPassword}, Gender: {Gender}, Agree: {Agree}";
     }
+}
+
+class EmailSendResult
+{
+    public EmailSendResult(bool isSent, string message)
+    {
+        IsSent = isSent;
+        Message = message;
+    }
+
+    public bool IsSent { get; }
+    public string Message { get; }
 }
 
 public class Student

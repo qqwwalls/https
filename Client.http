@@ -36,12 +36,12 @@ Content-Type: application/json
 POST {{host}}/
 Content-Type: application/x-www-form-urlencoded
 
-login=helen123&password=12345&repeatPassword=12345&gender=ж&agree=true
+login=helen123&email=helen@example.com&password=12345&repeatPassword=12345&gender=ж&agree=true
 ###
 
 POST {{host}}/
 Content-Type: application/x-www-form-urlencoded
 
-login=ann&password=12345&repeatPassword=54321&gender=ч
+login=ann&email=ann@example.com&password=12345&repeatPassword=54321&gender=ч
 ###
 DELETE {{host}}/
