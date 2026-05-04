@@ -12,7 +12,7 @@ internal class Server
 readonly string _HOST = "http://localhost:8080/";
 readonly string _LOCALHOST_IP = "http://127.0.0.1:8080/";
 readonly String _WWWROOT = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "wwwroot"));
-private readonly Student[] _students =
+private Student[] _students =
 {
     new Student { Id = 1, Name = "Anna", Surname = "Koval", Group = "PD-31" },
     new Student { Id = 2, Name = "Ivan", Surname = "Shevchenko", Group = "PD-31" },
@@ -116,6 +116,15 @@ public async Task RunServer()
         }
         else if (request.HttpMethod == "POST")
         {
+            string? param = request.Url?.AbsolutePath ?? "/";
+
+            if (param.Equals("/student", StringComparison.OrdinalIgnoreCase))
+            {
+                await AddStudent(request, resp);
+                resp.Close();
+                continue;
+            }
+
             string body = "";
             RegistrationUser? user = null;
             bool isJson = request.ContentType != null && request.ContentType.Contains("application/json");
@@ -169,6 +178,19 @@ public async Task RunServer()
                 }, 400);
             }
         }
+        else if (request.HttpMethod == "PUT")
+        {
+            string? param = request.Url?.AbsolutePath ?? "/";
+
+            if (param.StartsWith("/student", StringComparison.OrdinalIgnoreCase))
+            {
+                await UpdateStudent(request, resp, param);
+            }
+            else
+            {
+                resp.StatusCode = 404;
+            }
+        }
         else
         {
             resp.StatusCode = 405;
@@ -213,11 +235,11 @@ private async Task HandleStudentRequest(HttpListenerRequest request, HttpListene
 
         if (student == null)
         {
-            await WriteHtml(resp, $"<h1>Student not found</h1><p>Student with id {id} was not found.</p>", 404);
+            await WriteHtml(resp, $"<h1>Студента не знайдено</h1><p>Студента з id {id} не знайдено.</p>", 404);
             return;
         }
 
-        await WriteHtml(resp, $"<h1>Student</h1><p>{RenderStudent(student)}</p>");
+        await WriteHtml(resp, $"<h1>Студент</h1><p>{RenderStudent(student)}</p>");
         return;
     }
 
@@ -235,7 +257,144 @@ private async Task HandleStudentRequest(HttpListenerRequest request, HttpListene
         students = students.Where(student => student.Group.Contains(group, StringComparison.OrdinalIgnoreCase));
     }
 
-    await WriteHtml(resp, "<h1>Students</h1>" + RenderStudentList(students));
+    await WriteHtml(resp, "<h1>Студенти</h1>" + RenderStudentList(students));
+}
+
+private async Task AddStudent(HttpListenerRequest request, HttpListenerResponse resp)
+{
+    Student? student = await ReadStudentFromBody(request);
+    List<string> errors = ValidateStudent(student);
+
+    if (errors.Count > 0)
+    {
+        await WriteJson(resp, new { errors }, 400);
+        return;
+    }
+
+    if (student!.Id <= 0)
+    {
+        student.Id = _students.Max(item => item.Id) + 1;
+    }
+    else if (_students.Any(item => item.Id == student.Id))
+    {
+        await WriteJson(resp, new
+        {
+            errors = new[] { $"Студент з id {student.Id} вже існує." }
+        }, 400);
+        return;
+    }
+
+    Array.Resize(ref _students, _students.Length + 1);
+    _students[_students.Length - 1] = student;
+
+    await WriteJson(resp, new
+    {
+        message = "Студента додано",
+        student
+    }, 201);
+}
+
+private async Task UpdateStudent(HttpListenerRequest request, HttpListenerResponse resp, string param)
+{
+    string[] pathParts = param.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+    if (pathParts.Length != 2 || !int.TryParse(pathParts[1], out int id))
+    {
+        await WriteJson(resp, new
+        {
+            errors = new[] { "Для оновлення студента використайте /student/{id}." }
+        }, 400);
+        return;
+    }
+
+    int index = Array.FindIndex(_students, student => student.Id == id);
+
+    if (index == -1)
+    {
+        await WriteJson(resp, new
+        {
+            errors = new[] { $"Студента з id {id} не знайдено." }
+        }, 404);
+        return;
+    }
+
+    Student? updatedStudent = await ReadStudentFromBody(request);
+    List<string> errors = ValidateStudent(updatedStudent);
+
+    if (errors.Count > 0)
+    {
+        await WriteJson(resp, new { errors }, 400);
+        return;
+    }
+
+    updatedStudent!.Id = id;
+    _students[index] = updatedStudent;
+
+    await WriteJson(resp, new
+    {
+        message = "Студента оновлено",
+        student = updatedStudent
+    });
+}
+
+private async Task<Student?> ReadStudentFromBody(HttpListenerRequest request)
+{
+    using StreamReader reader = new StreamReader(request.InputStream, request.ContentEncoding);
+    string body = await reader.ReadToEndAsync();
+
+    if (string.IsNullOrWhiteSpace(body))
+    {
+        return null;
+    }
+
+    bool isJson = request.ContentType != null && request.ContentType.Contains("application/json");
+
+    if (isJson)
+    {
+        return JsonSerializer.Deserialize<Student>(body, new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        });
+    }
+
+    var formData = HttpUtility.ParseQueryString(body);
+    int.TryParse(formData["id"], out int id);
+
+    return new Student
+    {
+        Id = id,
+        Name = formData["name"] ?? formData["Name"] ?? string.Empty,
+        Surname = formData["surname"] ?? formData["Surname"] ?? string.Empty,
+        Group = formData["group"] ?? formData["Group"] ?? string.Empty
+    };
+}
+
+private List<string> ValidateStudent(Student? student)
+{
+    List<string> errors = new List<string>();
+
+    if (student == null)
+    {
+        errors.Add("Дані студента не отримано.");
+        return errors;
+    }
+
+    if (string.IsNullOrWhiteSpace(student.Name))
+    {
+        errors.Add("Ім'я обов'язкове.");
+    }
+
+    if (string.IsNullOrWhiteSpace(student.Surname))
+    {
+        errors.Add("Прізвище обов'язкове.");
+    }
+
+    if (string.IsNullOrWhiteSpace(student.Group))
+    {
+        errors.Add("Група обов'язкова.");
+    }
+
+    return errors;
 }
 
 private string RenderStudentList(IEnumerable<Student> students)
@@ -256,7 +415,7 @@ private string RenderStudentList(IEnumerable<Student> students)
 
 private string RenderStudent(Student student)
 {
-    return $"{student.Id}. {WebUtility.HtmlEncode(student.Name)} {WebUtility.HtmlEncode(student.Surname)}, group: {WebUtility.HtmlEncode(student.Group)}";
+    return $"{student.Id}. {WebUtility.HtmlEncode(student.Name)} {WebUtility.HtmlEncode(student.Surname)}, група: {WebUtility.HtmlEncode(student.Group)}";
 }
 
 private async Task<string> RenderPage(string filePath)
@@ -384,7 +543,7 @@ private async Task WriteJson(HttpListenerResponse resp, object data, int statusC
 
 private async Task WriteHtml(HttpListenerResponse resp, string body, int statusCode = 200)
 {
-    string html = await RenderLayout("Students", body);
+    string html = await RenderLayout("Студенти", body);
     byte[] bytes = Encoding.UTF8.GetBytes(html);
     resp.ContentLength64 = bytes.Length;
     resp.ContentType = "text/html; charset=UTF-8";

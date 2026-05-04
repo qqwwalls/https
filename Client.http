@@ -13,6 +13,26 @@ GET {{host}}/student/1
 GET {{host}}/student?Name=Anna&Group=PD-31
 ###
 
+POST {{host}}/student
+Content-Type: application/json
+
+{
+  "name": "Petro",
+  "surname": "Honchar",
+  "group": "PD-35"
+}
+###
+
+PUT {{host}}/student/1
+Content-Type: application/json
+
+{
+  "name": "Anna",
+  "surname": "Updated",
+  "group": "PD-31"
+}
+###
+
 POST {{host}}/
 Content-Type: application/x-www-form-urlencoded
 
